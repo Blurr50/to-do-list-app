@@ -142,7 +142,8 @@ public class AddTask extends JPanel {
 		lblCopyIcon.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mouseClicked(MouseEvent e) {
-				Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(lblInviteCode.getText()), null);
+				Toolkit.getDefaultToolkit().getSystemClipboard()
+						.setContents(new StringSelection(lblInviteCode.getText()), null);
 			}
 		});
 		invitePanel.add(lblCopyIcon);
@@ -685,8 +686,7 @@ public class AddTask extends JPanel {
 			saved = dao.addTask(title, description, user.id(), assignedTo, user.teamId(), dueDate, priority,
 					status) > 0;
 		} else {
-			saved = dao.editTask(editing.id(), user.id(), title, description, assignedTo, dueDate, priority,
-					status);
+			saved = dao.editTask(editing.id(), user.id(), title, description, assignedTo, dueDate, priority, status);
 		}
 		if (!saved) {
 			JOptionPane.showMessageDialog(this, "The task could not be saved.");
@@ -706,7 +706,8 @@ public class AddTask extends JPanel {
 		cmbStatus.setSelectedIndex(0);
 	}
 
-	// ---- due date drop-down: No due date / Today / Tomorrow / Next week / Pick a date / (a picked date)
+	// ---- due date drop-down: No due date / Today / Tomorrow / Next week / Pick a
+	// date / (a picked date)
 
 	/** Called when the user picks something in the due-date drop-down. */
 	private void onDueChosen() {
@@ -726,7 +727,10 @@ public class AddTask extends JPanel {
 		setCustomDue(picked);
 	}
 
-	/** Shows a specific date as an extra entry at the end of the drop-down (null = no due date). */
+	/**
+	 * Shows a specific date as an extra entry at the end of the drop-down (null =
+	 * no due date).
+	 */
 	private void setCustomDue(LocalDate date) {
 		updatingForm = true;
 		while (cmbDue.getItemCount() > 5) {
@@ -964,4 +968,3 @@ public class AddTask extends JPanel {
 		}
 	}
 }
-
