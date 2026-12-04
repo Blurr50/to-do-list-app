@@ -33,6 +33,21 @@ import javax.swing.border.LineBorder;
 /**
  * To-Dodo List - login screen (Swing / WindowBuilder). Put the "images" folder
  * (dodo.png, team.png) in your project root, or change the paths below.
+ * <p>
+ * This is the first page the user sees. The user types a username and a
+ * password and signs in with the "Sign in" button or by pressing Enter in the
+ * password field. A small eye icon next to the password shows or hides what
+ * was typed. A "Create a free account" button leads to the join page.
+ * <p>
+ * The "Remember me" checkbox and the "Forgot password?" link are shown for
+ * the design but do nothing yet.
+ * <p>
+ * The page asks the {@link app.AppFrame} it was created with to switch screens
+ * and to remember the user who signed in.
+ *
+ * @see app.AppFrame#logIn(model.User)
+ * @see JoinList
+ * @see database.UserDAO#login(String, String)
  */
 public class ToDodoLogin extends JPanel {
 
@@ -51,9 +66,20 @@ public class ToDodoLogin extends JPanel {
 	private static final String FONT = "Segoe UI";
 
 	private JPanel contentPane;
+
+	/** The username field. (Its name is left over from an earlier design that asked for an email address.) */
 	private PlaceholderTextField txtEmail;
 	private PlaceholderPasswordField txtPassword;
 
+	/**
+	 * Builds the page with empty username and password fields.
+	 * <p>
+	 * Note that the constructor also sets the frame's title; the frame
+	 * replaces it with its own page title when it switches to this page.
+	 *
+	 * @param frame the application window, used to log in the user and to open
+	 *              the account-creation page
+	 */
 	public ToDodoLogin(app.AppFrame frame) {
 		frame.setTitle("To-Dodo List - Login");
 		contentPane = new JPanel();
@@ -308,6 +334,15 @@ public class ToDodoLogin extends JPanel {
 	/**
 	 * Loads an image from disk and scales it smoothly. Returns null icon if
 	 * missing.
+	 * <p>
+	 * The image is looked up on the classpath, not on disk.
+	 *
+	 * @param path the classpath location without a leading slash, for example
+	 *             {@code "images/dodo.png"}
+	 * @param w    the width to scale to, in pixels
+	 * @param h    the height to scale to, in pixels
+	 * @return the scaled icon, or {@code null} if the image cannot be found (a
+	 *         message is printed to standard error)
 	 */
 	private static ImageIcon scaled(String path, int w, int h) {
 		java.net.URL url = ToDodoLogin.class.getResource("/" + path);
@@ -320,10 +355,18 @@ public class ToDodoLogin extends JPanel {
 	}
 
 	// ---------- Placeholder helpers ----------
+
+	/**
+	 * Text field with grey placeholder text. The hint is drawn only while the
+	 * field is empty; it is never part of the field's text.
+	 */
 	static class PlaceholderTextField extends JTextField {
 		private static final long serialVersionUID = 1L;
 		private final String hint;
 
+		/**
+		 * @param hint the placeholder shown while the field is empty
+		 */
 		PlaceholderTextField(String hint) {
 			this.hint = hint;
 		}
@@ -340,10 +383,18 @@ public class ToDodoLogin extends JPanel {
 		}
 	}
 
+	/**
+	 * Password field with grey placeholder text. The hint is drawn only while
+	 * nothing has been typed, and it is drawn in plain text even though typed
+	 * characters are hidden.
+	 */
 	static class PlaceholderPasswordField extends JPasswordField {
 		private static final long serialVersionUID = 1L;
 		private final String hint;
 
+		/**
+		 * @param hint the placeholder shown while the field is empty
+		 */
 		PlaceholderPasswordField(String hint) {
 			this.hint = hint;
 		}
@@ -360,6 +411,20 @@ public class ToDodoLogin extends JPanel {
 		}
 	}
 
+	/**
+	 * Checks the typed username and password and signs the user in.
+	 * <p>
+	 * The username is trimmed; the password is used as typed. If either is
+	 * empty a message asks for both. Otherwise the credentials are checked with
+	 * {@link database.UserDAO#login(String, String)}: wrong credentials show an
+	 * "Invalid username or password" message and keep what was typed, while
+	 * correct ones clear the password field (the username stays) and hand the
+	 * user to {@link app.AppFrame#logIn(model.User)}, which loads the team's
+	 * tasks and opens the list.
+	 *
+	 * @param frame the application window used to log in the user
+	 * @throws RuntimeException if the database cannot be read
+	 */
 	private void handleSignIn(app.AppFrame frame) {
 		String username = txtEmail.getText().trim();
 		String password = String.valueOf(txtPassword.getPassword());

@@ -49,6 +49,32 @@ import javax.swing.ScrollPaneConstants;
 /**
  * To-Dodo List - main "Team to-do list" screen (Swing / WindowBuilder). Images
  * are loaded from the classpath: src/images/dodo.png
+ * <p>
+ * The page shows one of three lists of the signed-in user's team: the whole
+ * team's tasks ({@code "ALL"}), the user's own tasks ({@code "USER"}, those
+ * they created or were assigned) or the finished tasks ({@code "COMPLETED"}).
+ * Around the list it shows:
+ * <ul>
+ * <li>a sidebar with the three lists, a "Team Info" entry and task counts,</li>
+ * <li>a stats panel (total, to do, in progress, completed and percentage
+ * done) that always describes the whole team,</li>
+ * <li>filter tabs (all / to do / in progress / completed), a sort drop-down
+ * and a search box that narrow the list on screen,</li>
+ * <li>a "Your team" card, the team invite code and a profile menu.</li>
+ * </ul>
+ * Each task row has a checkbox to tick it off, and buttons to view, edit and
+ * delete the task. Changes are saved through {@link database.TaskDAO}, after
+ * which the list is reloaded.
+ * <p>
+ * The signed-in user is stored in this page: {@link #setCurrentUser} sets it
+ * and {@link #getCurrentUser} returns it. Call {@link #refreshTasks} to load
+ * the data from the database; nothing is loaded until then. The page asks the
+ * {@link app.AppFrame} it was created with to open other pages and to log out.
+ *
+ * @see app.AppFrame
+ * @see AddTask
+ * @see database.TaskDAO
+ * @see database.UserDAO
  */
 public class TeamTodoList extends JPanel {
 
@@ -74,6 +100,8 @@ public class TeamTodoList extends JPanel {
 	private JPanel rowsPanel;
 	private JLabel lblShowing;
 	private JLabel lblInviteCode;
+
+	/** The signed-in user, or {@code null} when nobody is signed in. */
 	private model.User currentUser;
 
 	// widgets that show real data
@@ -94,6 +122,17 @@ public class TeamTodoList extends JPanel {
 	private List<model.User> members = new ArrayList<model.User>();
 	private app.AppFrame frame;
 
+	/**
+	 * Builds the page. It starts empty: no user, no tasks and placeholder
+	 * texts, until {@link #setCurrentUser} and {@link #refreshTasks} are
+	 * called.
+	 * <p>
+	 * Note that the constructor also sets the frame's title; the frame
+	 * replaces it with its own page title when it switches to this page.
+	 *
+	 * @param frame the application window, used to open the add/edit task
+	 *              form and to log out
+	 */
 	public TeamTodoList(app.AppFrame frame) {
 		this.frame = frame;
 		frame.setTitle("To-Dodo List - Team to-do list");
@@ -707,7 +746,30 @@ public class TeamTodoList extends JPanel {
 	// Showing the real tasks
 	// =====================================================================
 
-	/** Redraws the stats, sidebar, tabs and task rows from the loaded tasks and the current filters. */
+	/**
+	 * Redraws the stats, sidebar, tabs and task rows from the loaded tasks and the current filters.
+	 * <p>
+	 * The work is done in this order:
+	 * <ol>
+	 * <li>the loaded team tasks are counted, and the ones that belong on the
+	 * current page are picked (all of them, only the user's own, or only the
+	 * finished ones),</li>
+	 * <li>the heading, the highlighted sidebar entry and the sidebar counts are
+	 * updated,</li>
+	 * <li>the stats panel is filled; it always counts the whole team, whatever
+	 * page is showing,</li>
+	 * <li>the tab labels show how many tasks of the current page fall in each
+	 * tab,</li>
+	 * <li>the page's tasks are narrowed by the selected tab and the search text
+	 * (matched against title and description, ignoring case),</li>
+	 * <li>the result is sorted by the chosen order, with finished tasks always
+	 * last,</li>
+	 * <li>one row is added per task, or an explanatory message if there are
+	 * none, and the footer texts and the "Your team" card are updated.</li>
+	 * </ol>
+	 * It works only with data already in memory; it does not read the database.
+	 * With no signed-in user nothing counts as "mine" or "assigned to me".
+	 */
 	private void renderTasks() {
 		int meId = currentUser == null ? -1 : currentUser.id();
 
@@ -889,7 +951,14 @@ public class TeamTodoList extends JPanel {
 		renderTeam();
 	}
 
-	/** Fills the sidebar name/role and the "Your team" card from the team's members. */
+	/**
+	 * Fills the sidebar name/role and the "Your team" card from the team's members.
+	 * <p>
+	 * The first member is the team creator. With teammates, the card lists up
+	 * to four of them (not counting the current user) and ends with "and
+	 * more..." if there are more; on a team of one it shows an invitation to
+	 * share the invite code. Does nothing when nobody is signed in.
+	 */
 	private void renderTeam() {
 		if (currentUser == null) {
 			return;
@@ -927,12 +996,25 @@ public class TeamTodoList extends JPanel {
 		}
 	}
 
+	/**
+	 * Sort key for due dates: tasks without a due date sort after the ones that
+	 * have one. ISO dates sort correctly as plain text.
+	 *
+	 * @param t the task
+	 * @return the task's due date, or {@code "9999-99-99"} if it has none
+	 */
 	// tasks without a due date sort after the ones that have one
 	private static String dueKey(model.Task t) {
 		return t.dueDate() == null ? "9999-99-99" : t.dueDate();
 	}
 
-	/** "Today", "Tomorrow", or a short date such as "Oct 26"; "No date" when there is none. */
+	/**
+	 * "Today", "Tomorrow", or a short date such as "Oct 26"; "No date" when there is none.
+	 *
+	 * @param isoDate a due date such as {@code "2026-10-26"}, or {@code null}
+	 * @return the text to show; text that is not a valid date is returned
+	 *         unchanged
+	 */
 	private static String formatDue(String isoDate) {
 		if (isoDate == null) {
 			return "No date";
@@ -952,6 +1034,15 @@ public class TeamTodoList extends JPanel {
 		}
 	}
 
+	/**
+	 * Tells whether a task is late: it has a valid due date before today and is
+	 * not finished.
+	 *
+	 * @param t the task
+	 * @return {@code true} if the task is overdue; {@code false} if it is
+	 *         finished, has no due date, has an unreadable one, or is due today
+	 *         or later
+	 */
 	private static boolean isOverdue(model.Task t) {
 		if (t.dueDate() == null || t.complete()) {
 			return false;
@@ -967,6 +1058,15 @@ public class TeamTodoList extends JPanel {
 	// What the buttons on each row do
 	// =====================================================================
 
+	/**
+	 * Ticks a task off or puts it back to "to do", then reloads the list.
+	 * If the database refuses (only the task's creator or assignee may change
+	 * its status), a message is shown; the list is reloaded either way so that
+	 * the checkbox shows the real state.
+	 *
+	 * @param task the task whose checkbox was clicked
+	 * @param done {@code true} if the box is now ticked
+	 */
 	private void changeStatus(model.Task task, boolean done) {
 		boolean ok = new database.TaskDAO().setStatus(task.id(), currentUser.id(),
 				done ? model.Task.DONE : model.Task.TODO);
@@ -977,6 +1077,12 @@ public class TeamTodoList extends JPanel {
 		refreshTasks(null);
 	}
 
+	/**
+	 * Shows a pop-up with all the details of a task: title, description,
+	 * status, priority, due date, creator and assignee.
+	 *
+	 * @param task the task to show
+	 */
 	private void viewTask(model.Task task) {
 		String description = task.description() == null || task.description().isBlank() ? "(no description)"
 				: task.description();
@@ -987,6 +1093,12 @@ public class TeamTodoList extends JPanel {
 		JOptionPane.showMessageDialog(this, text, "Task details", JOptionPane.PLAIN_MESSAGE);
 	}
 
+	/**
+	 * Opens the edit form for a task. Only the task's creator may edit it;
+	 * anyone else gets a message naming the creator.
+	 *
+	 * @param task the task to edit
+	 */
 	private void editTask(model.Task task) {
 		if (task.createdBy() != currentUser.id()) {
 			JOptionPane.showMessageDialog(this, "Only " + task.creatorName() + " (who created this task) can edit it.");
@@ -995,6 +1107,13 @@ public class TeamTodoList extends JPanel {
 		frame.openEditTask(task);
 	}
 
+	/**
+	 * Deletes a task after asking for confirmation, then reloads the list. Only
+	 * the task's creator may delete it; anyone else gets a message naming the
+	 * creator. Answering anything other than "Yes" keeps the task.
+	 *
+	 * @param task the task to delete
+	 */
 	private void deleteTask(model.Task task) {
 		if (task.createdBy() != currentUser.id()) {
 			JOptionPane.showMessageDialog(this,
@@ -1010,7 +1129,12 @@ public class TeamTodoList extends JPanel {
 		refreshTasks(null);
 	}
 
-	/** Pop-up listing the team: members, who created the team, and the invite code. */
+	/**
+	 * Pop-up listing the team: members, who created the team, and the invite code.
+	 * The first member is marked as the team creator and the current user as
+	 * "(you)". Does nothing when nobody is signed in. The member list is the
+	 * one loaded by the last {@link #refreshTasks}.
+	 */
 	public void showMembersDialog() {
 		if (currentUser == null) {
 			return;
@@ -1024,6 +1148,13 @@ public class TeamTodoList extends JPanel {
 		JOptionPane.showMessageDialog(this, sb.toString().trim(), "Your team", JOptionPane.PLAIN_MESSAGE);
 	}
 
+	/**
+	 * Pops up the profile menu under an anchor component: a greyed-out line
+	 * saying who is signed in, and a "Log out" entry that logs out through the
+	 * frame.
+	 *
+	 * @param anchor the component the menu opens below
+	 */
 	private void showProfileMenu(java.awt.Component anchor) {
 		JPopupMenu menu = new JPopupMenu();
 		JMenuItem who = new JMenuItem(currentUser == null ? "Not signed in" : "Signed in as " + currentUser.username());
@@ -1037,6 +1168,13 @@ public class TeamTodoList extends JPanel {
 
 	/**
 	 * Loads an image from the classpath (src/images/...) and scales it smoothly.
+	 *
+	 * @param path the classpath location without a leading slash, for example
+	 *             {@code "images/dodo.png"}
+	 * @param w    the width to scale to, in pixels
+	 * @param h    the height to scale to, in pixels
+	 * @return the scaled icon, or {@code null} if the image cannot be found (a
+	 *         message is printed to standard error)
 	 */
 	private static ImageIcon scaled(String path, int w, int h) {
 		java.net.URL url = TeamTodoList.class.getResource("/" + path);
@@ -1054,16 +1192,30 @@ public class TeamTodoList extends JPanel {
 
 	/** Small helper so the search box can have a rounded border + left padding. */
 	static class CompoundBorderHelper {
+		/**
+		 * Creates a rounded one-pixel border with extra space on the left (for
+		 * an icon) and 8 pixels of space on the right.
+		 *
+		 * @param line    the border colour
+		 * @param leftPad the empty space inside the border on the left, in pixels
+		 * @return the combined border
+		 */
 		javax.swing.border.Border create(Color line, int leftPad) {
 			return new javax.swing.border.CompoundBorder(new LineBorder(line, 1, true),
 					new javax.swing.border.EmptyBorder(0, leftPad, 0, 8));
 		}
 	}
 
-	/** A label painted as a filled circle (used for avatars). */
+	/**
+	 * A label painted as a filled circle (used for avatars). The circle takes
+	 * the label's background colour, and the text is drawn centred on top.
+	 */
 	static class CircleLabel extends JLabel {
 		private static final long serialVersionUID = 1L;
 
+		/**
+		 * @param text the text (usually an emoji) shown in the middle of the circle
+		 */
 		CircleLabel(String text) {
 			super(text, SwingConstants.CENTER);
 			setOpaque(false);
@@ -1080,11 +1232,17 @@ public class TeamTodoList extends JPanel {
 		}
 	}
 
-	/** Text field with grey placeholder text. */
+	/**
+	 * Text field with grey placeholder text. The hint is drawn only while the
+	 * field is empty; it is never part of the field's text.
+	 */
 	static class PlaceholderTextField extends JTextField {
 		private static final long serialVersionUID = 1L;
 		private final String hint;
 
+		/**
+		 * @param hint the placeholder shown while the field is empty
+		 */
 		PlaceholderTextField(String hint) {
 			this.hint = hint;
 		}
@@ -1101,16 +1259,27 @@ public class TeamTodoList extends JPanel {
 		}
 	}
 
-	/** One entry in the sidebar menu. */
+	/** One entry in the sidebar menu: an icon, a text and a count on the right. */
 	static class NavItem extends JPanel {
 		private static final long serialVersionUID = 1L;
 		private JLabel lblText;
 		private JLabel lblCount;
 
+		/**
+		 * Changes the number shown on the right.
+		 *
+		 * @param n the count to display
+		 */
 		void setCount(int n) {
 			lblCount.setText(String.valueOf(n));
 		}
 
+		/**
+		 * Highlights the entry as the current page (shaded background and bold
+		 * text) or returns it to the plain look.
+		 *
+		 * @param selected {@code true} to highlight the entry
+		 */
 		void setSelected(boolean selected) {
 			if (selected) {
 				setOpaque(true);
@@ -1124,6 +1293,12 @@ public class TeamTodoList extends JPanel {
 			repaint();
 		}
 
+		/**
+		 * @param icon     the symbol shown on the left
+		 * @param text     the menu entry's name
+		 * @param count    the initial count text
+		 * @param selected {@code true} to start highlighted
+		 */
 		NavItem(String icon, String text, String count, boolean selected) {
 			setLayout(null);
 			setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -1156,19 +1331,55 @@ public class TeamTodoList extends JPanel {
 
 	/** What the buttons on a task row can do (implemented by the page). */
 	interface TaskActions {
+		/**
+		 * The checkbox was clicked.
+		 *
+		 * @param task the row's task
+		 * @param done {@code true} if the box is now ticked
+		 */
 		void setDone(model.Task task, boolean done);
 
+		/**
+		 * The "View task" button was clicked.
+		 *
+		 * @param task the row's task
+		 */
 		void view(model.Task task);
 
+		/**
+		 * The "Edit" button was clicked.
+		 *
+		 * @param task the row's task
+		 */
 		void edit(model.Task task);
 
+		/**
+		 * The delete (X) button was clicked.
+		 *
+		 * @param task the row's task
+		 */
 		void delete(model.Task task);
 	}
 
-	/** One row of the task table (checkbox, title, status, due, actions). */
+	/**
+	 * One row of the task table (checkbox, title, status, due, actions).
+	 * <p>
+	 * The row shows the title, a line with the creator ("You" for the current
+	 * user) and the description, a line with the priority and assignee, a
+	 * status badge and the due date ("Today", "Tomorrow" or a short date, with
+	 * "Overdue" added for late open tasks). Finished tasks are drawn in a
+	 * quieter style. The row only reports clicks to the {@link TaskActions} it
+	 * was given; it changes nothing itself.
+	 */
 	static class TaskRow extends JPanel {
 		private static final long serialVersionUID = 1L;
 
+		/**
+		 * @param task    the task to show
+		 * @param me      the current user's username, used to show "You" and
+		 *                "Assigned to you" instead of the name; may be empty
+		 * @param actions receives the clicks on the checkbox and the buttons
+		 */
 		TaskRow(final model.Task task, String me, final TaskActions actions) {
 			boolean done = task.complete();
 			setLayout(null);
@@ -1284,18 +1495,44 @@ public class TeamTodoList extends JPanel {
 		}
 	}
 
+	/**
+	 * Does nothing. The current design has no welcome line; the signed-in name
+	 * is shown in the sidebar instead. The method is kept so that
+	 * {@link app.AppFrame#setWelcomeLabelText(String)} can still call it.
+	 *
+	 * @param text ignored
+	 */
 	public void setWelcomeLabelText(String text) {
 		// the new design has no welcome line; the signed-in name is shown in the sidebar instead
 	}
 
+	/**
+	 * Sets the invite code shown in the top bar.
+	 *
+	 * @param text the invite code to show
+	 */
 	public void setInviteCodeText(String text) {
 		lblInviteCode.setText(text);
 	}
 
+	/**
+	 * Returns the signed-in user.
+	 *
+	 * @return the current user, or {@code null} if nobody is signed in
+	 */
 	public model.User getCurrentUser() {
 		return currentUser;
 	}
 
+	/**
+	 * Sets the signed-in user. A non-null user's name and team invite code are
+	 * shown straight away; the task list is not loaded until
+	 * {@link #refreshTasks} is called. Passing {@code null} forgets the user
+	 * but leaves the texts on screen as they are (use {@link #clear()} to
+	 * reset the page).
+	 *
+	 * @param user the user to remember, or {@code null} for nobody
+	 */
 	public void setCurrentUser(model.User user) {
 		this.currentUser = user;
 		if (user != null) {
@@ -1304,7 +1541,11 @@ public class TeamTodoList extends JPanel {
 		}
 	}
 
-	/** Forgets everything on screen (used when logging out). */
+	/**
+	 * Forgets everything on screen (used when logging out): the user, the
+	 * loaded tasks and members, the search text, the sort order and the chosen
+	 * page and tab. The page goes back to an empty team list.
+	 */
 	public void clear() {
 		currentUser = null;
 		currentPage = "ALL";
@@ -1319,6 +1560,15 @@ public class TeamTodoList extends JPanel {
 	/**
 	 * Loads the latest tasks from the database and redraws the page.
 	 * page: ALL (team to-do list), USER (my tasks) or COMPLETED; null keeps the page that is showing.
+	 * <p>
+	 * An unrecognised page name is treated as {@code "ALL"}. Switching to a
+	 * different page resets the filter tab to "All tasks"; refreshing the same
+	 * page keeps the selected tab, the sort order and the search text. With no
+	 * signed-in user nothing is read from the database and the list is empty.
+	 *
+	 * @param page {@code "ALL"}, {@code "USER"} or {@code "COMPLETED"}, or
+	 *             {@code null} to keep the current page
+	 * @throws RuntimeException if the database cannot be read
 	 */
 	public void refreshTasks(String page) {
 		if (page != null) {
