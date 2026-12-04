@@ -35,6 +35,20 @@ import javax.swing.text.DocumentFilter;
 /**
  * To-Dodo List - "Join a to-do list" screen (Swing / WindowBuilder).
  * Images are loaded from the classpath: src/images/dodo.png and src/images/team.png
+ * <p>
+ * The person joining enters the 6-character invite code (one character per
+ * box) and chooses a username and password. The "Join list" button, or Enter
+ * in the password field, creates the account on the team that owns the code,
+ * signs it in and opens the team's list.
+ * <p>
+ * The page also offers two ways out: a button that starts creating a new team
+ * (which opens the invite-ready page) and an "Already a member? Sign in" link
+ * that returns to the login page. It asks the {@link app.AppFrame} it was
+ * created with to switch screens.
+ *
+ * @see InviteReady
+ * @see ToDodoLogin
+ * @see database.UserDAO#registerAndJoin(String, String, String)
  */
 public class JoinList extends JPanel {
 
@@ -61,6 +75,15 @@ public class JoinList extends JPanel {
 	private JPasswordField txtPassword;
 
 
+	/**
+	 * Builds the page with empty invite-code boxes, username and password.
+	 * <p>
+	 * Note that the constructor also sets the frame's title; the frame
+	 * replaces it with its own page title when it switches to this page.
+	 *
+	 * @param frame the application window, used to log in the new user, open
+	 *              the "create a team" page and go back to the login page
+	 */
 	public JoinList(app.AppFrame frame) {
 		frame.setTitle("To-Dodo List - Join");
 		contentPane = new JPanel();
@@ -384,7 +407,27 @@ public class JoinList extends JPanel {
 		add(scrollPane, java.awt.BorderLayout.CENTER);
 	}
 
-	/** Creates the account on the team that owns the invite code, then opens that team's list. */
+	/**
+	 * Creates the account on the team that owns the invite code, then opens that team's list.
+	 * <p>
+	 * The six code boxes are joined and converted to upper case; if fewer than
+	 * six characters were entered, a message asks for all six. Then the
+	 * username (trimmed; the password is used as typed) is checked with
+	 * {@link app.AppFrame#checkNewAccount(String, String)}, and a problem is
+	 * shown in a message. The outcomes of
+	 * {@link database.UserDAO#registerAndJoin} are then handled like this:
+	 * <ul>
+	 * <li>no team uses the code: a message names the code and the fields are
+	 * kept so it can be corrected,</li>
+	 * <li>username already taken: a message is shown and the fields are kept,</li>
+	 * <li>success: the new account is logged in, the whole form is cleared and
+	 * the frame opens the team list.</li>
+	 * </ul>
+	 * Problems with the code are reported before problems with the username or
+	 * password, and nothing is sent to the database until both pass.
+	 *
+	 * @param frame the application window used to log in the new user
+	 */
 	private void handleJoin(app.AppFrame frame) {
 		String code = (txtCode1.getText() + txtCode2.getText() + txtCode3.getText() + txtCode4.getText()
 				+ txtCode5.getText() + txtCode6.getText()).toUpperCase();
@@ -417,6 +460,9 @@ public class JoinList extends JPanel {
 		frame.logIn(user);
 	}
 
+	/**
+	 * Empties all six invite-code boxes and the username and password fields.
+	 */
 	private void clearForm() {
 		for (JTextField box : new JTextField[] { txtCode1, txtCode2, txtCode3, txtCode4, txtCode5, txtCode6 }) {
 			box.setText("");
@@ -425,7 +471,23 @@ public class JoinList extends JPanel {
 		txtPassword.setText("");
 	}
 
-	/** Styles one invite-code box and wires up typing behaviour. */
+	/**
+	 * Styles one invite-code box and wires up typing behaviour.
+	 * <p>
+	 * Each box holds at most one character:
+	 * <ul>
+	 * <li>typed or pasted text is reduced to its last character, converted to
+	 * upper case and accepted only if it is a letter or digit (anything else is
+	 * ignored and the box keeps its old content),</li>
+	 * <li>after a character is accepted the focus moves to the next box,</li>
+	 * <li>pressing Backspace in an empty box clears the previous box and moves
+	 * the focus back to it.</li>
+	 * </ul>
+	 *
+	 * @param field the box to set up
+	 * @param prev  the box before it, or {@code null} for the first box
+	 * @param next  the box after it, or {@code null} for the last box
+	 */
 	private void setupCodeField(final JTextField field, final JTextField prev, final JTextField next) {
 		field.setHorizontalAlignment(SwingConstants.CENTER);
 		field.setFont(new Font(FONT, Font.BOLD, 22));
@@ -468,7 +530,16 @@ public class JoinList extends JPanel {
 		});
 	}
 
-	/** Loads an image from the classpath (src/images/...) and scales it smoothly. */
+	/**
+	 * Loads an image from the classpath (src/images/...) and scales it smoothly.
+	 *
+	 * @param path the classpath location without a leading slash, for example
+	 *             {@code "images/dodo.png"}
+	 * @param w    the width to scale to, in pixels
+	 * @param h    the height to scale to, in pixels
+	 * @return the scaled icon, or {@code null} if the image cannot be found (a
+	 *         message is printed to standard error)
+	 */
 	private static ImageIcon scaled(String path, int w, int h) {
 		java.net.URL url = JoinList.class.getResource("/" + path);
 		if (url == null) {

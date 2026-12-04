@@ -47,6 +47,22 @@ import javax.swing.border.MatteBorder;
 /**
  * To-Dodo List - "Add task" screen (Swing / WindowBuilder). Images are loaded
  * from the classpath: src/images/dodo.png
+ * <p>
+ * The same form is used for two jobs: creating a new task and editing an
+ * existing one. Call {@link #showForm(model.User, model.Task)} before showing
+ * the page: it loads the team's members into the "Assign to" drop-down, fills
+ * the sidebar and either clears the form (new task) or fills it with the
+ * task's details (edit). The save button then creates the task with
+ * {@link database.TaskDAO#addTask} or updates it with
+ * {@link database.TaskDAO#editTask}, depending on which mode the form is in.
+ * <p>
+ * The page does not switch screens itself; it asks the {@link app.AppFrame}
+ * it was created with to do so (for example to return to the team list after
+ * saving).
+ *
+ * @see app.AppFrame#openAddTask()
+ * @see app.AppFrame#openEditTask(model.Task)
+ * @see database.TaskDAO
  */
 public class AddTask extends JPanel {
 
@@ -81,14 +97,34 @@ public class AddTask extends JPanel {
 	private JButton btnAddTask;
 	private NavItem navTeam, navMine, navPeople, navDone;
 
+	/** Text of the last entry in the due-date drop-down, which opens the date prompt. */
 	private static final String PICK_DATE = "Pick a date\u2026";
 
-	private model.User user; // the logged-in user (set by showForm)
-	private model.Task editing; // the task being edited, or null when adding a new one
-	private List<model.User> members = new ArrayList<model.User>();
-	private LocalDate customDue; // date chosen with "Pick a date..."
-	private boolean updatingForm; // true while the form is being filled in by code
+	/** The logged-in user (set by {@link #showForm}). */
+	private model.User user;
 
+	/** The task being edited, or {@code null} when adding a new one. */
+	private model.Task editing;
+
+	/** The members of the user's team, in the same order as the first entries of the assignee drop-down. */
+	private List<model.User> members = new ArrayList<model.User>();
+
+	/** Date chosen with "Pick a date...", or {@code null} if none. */
+	private LocalDate customDue;
+
+	/** {@code true} while the form is being filled in by code, so drop-down listeners ignore the change. */
+	private boolean updatingForm;
+
+	/**
+	 * Builds the page. The form starts empty and the drop-downs are not
+	 * filled with team members until {@link #showForm} is called.
+	 * <p>
+	 * Note that the constructor also sets the frame's title; the frame
+	 * replaces it with its own page title when it switches to this page.
+	 *
+	 * @param frame the application window, used to switch pages, reload the
+	 *              task list and log out
+	 */
 	public AddTask(app.AppFrame frame) {
 		frame.setTitle("To-Dodo List - Add task");
 		contentPane = new JPanel();
@@ -613,7 +649,23 @@ public class AddTask extends JPanel {
 	// Behaviour
 	// =====================================================================
 
-	/** Fills the form: empty for a new task, or with the details of toEdit. */
+	/**
+	 * Fills the form: empty for a new task, or with the details of toEdit.
+	 * <p>
+	 * In both modes it loads the user's team members into the "Assign to"
+	 * drop-down (the user's own entry is marked "(you)", and an "Unassigned"
+	 * entry is added last), refreshes the sidebar from the database and clears
+	 * any earlier input. A new task is assigned to the current user by
+	 * default. In edit mode the title, button text, description, priority,
+	 * status, due date and assignee are taken from the task; an assignee who is
+	 * no longer on the team shows as "Unassigned".
+	 * <p>
+	 * If {@code current} is {@code null}, nothing else happens.
+	 *
+	 * @param current the logged-in user; {@code null} makes the call do nothing
+	 *                beyond remembering the arguments
+	 * @param toEdit  the task to edit, or {@code null} to add a new task
+	 */
 	public void showForm(model.User current, model.Task toEdit) {
 		user = current;
 		editing = toEdit;
@@ -661,6 +713,19 @@ public class AddTask extends JPanel {
 		}
 	}
 
+	/**
+	 * Validates the form and saves it: creates a new task, or updates the one
+	 * being edited.
+	 * <p>
+	 * A blank title shows a message and keeps the form as it is. Nothing is
+	 * saved if no user has been set with {@link #showForm}. If the task could
+	 * not be saved (for example the data access object refused it), a message
+	 * is shown and the form stays open. On success the form is cleared, the
+	 * task list is reloaded and the team list page is shown.
+	 *
+	 * @param frame the application window used to reload the list and switch
+	 *              pages
+	 */
 	private void addTask(app.AppFrame frame) {
 		String title = txtTitle.getText().trim();
 		if (title.isEmpty()) {
@@ -698,6 +763,11 @@ public class AddTask extends JPanel {
 		frame.showPage(app.AppFrame.MAIN);
 	}
 
+	/**
+	 * Resets the input fields to their defaults: empty title and description,
+	 * no due date, medium priority and the "To do" status. The assignee
+	 * drop-down is left alone.
+	 */
 	private void clearForm() {
 		txtTitle.setText("");
 		txtDescription.setText("");
@@ -709,7 +779,16 @@ public class AddTask extends JPanel {
 	// ---- due date drop-down: No due date / Today / Tomorrow / Next week / Pick a
 	// date / (a picked date)
 
-	/** Called when the user picks something in the due-date drop-down. */
+	/**
+	 * Called when the user picks something in the due-date drop-down.
+	 * <p>
+	 * Only the "Pick a date..." entry does anything: it asks for a date in
+	 * {@code yyyy-mm-dd} form (suggesting three days from now). A valid date
+	 * is added to the drop-down and selected; cancelling the prompt or typing
+	 * something unreadable (which also shows a message) goes back to "No due
+	 * date". Changes made by code while the form is being filled in are
+	 * ignored.
+	 */
 	private void onDueChosen() {
 		if (updatingForm || !PICK_DATE.equals(cmbDue.getSelectedItem())) {
 			return;
@@ -730,6 +809,11 @@ public class AddTask extends JPanel {
 	/**
 	 * Shows a specific date as an extra entry at the end of the drop-down (null =
 	 * no due date).
+	 * <p>
+	 * Any earlier extra entry is removed first, so there is never more than one.
+	 *
+	 * @param date the date to show and select, or {@code null} to select "No
+	 *             due date" and remove the extra entry
 	 */
 	private void setCustomDue(LocalDate date) {
 		updatingForm = true;
@@ -746,7 +830,16 @@ public class AddTask extends JPanel {
 		updatingForm = false;
 	}
 
-	/** Selects the entry matching a stored due date (an ISO date or null). */
+	/**
+	 * Selects the entry matching a stored due date (an ISO date or null).
+	 * <p>
+	 * Today, tomorrow and a week from today select the matching preset entry.
+	 * Any other valid date is added as an extra entry. A {@code null} or
+	 * unreadable date selects "No due date".
+	 *
+	 * @param isoDate the stored due date such as {@code "2026-12-31"}, or
+	 *                {@code null}
+	 */
 	private void selectDue(String isoDate) {
 		LocalDate date = null;
 		if (isoDate != null) {
@@ -778,7 +871,13 @@ public class AddTask extends JPanel {
 		}
 	}
 
-	/** The due date chosen in the form as an ISO date, or null for no due date. */
+	/**
+	 * The due date chosen in the form as an ISO date, or null for no due date.
+	 * "Today", "Tomorrow" and "Next week" (seven days ahead) are worked out
+	 * from the current date at the moment of the call.
+	 *
+	 * @return the due date such as {@code "2026-12-31"}, or {@code null}
+	 */
 	private String selectedDueDate() {
 		switch (cmbDue.getSelectedIndex()) {
 		case 1:
@@ -796,6 +895,12 @@ public class AddTask extends JPanel {
 
 	// ---- sidebar + top bar
 
+	/**
+	 * Fills the top bar and sidebar for the current user: invite code, name,
+	 * role ("Team creator" for the first member, otherwise "Member"), member
+	 * count and the task counts next to the menu entries. Reads the task lists
+	 * from the database. Must only be called when {@link #user} is set.
+	 */
 	private void refreshSidebar() {
 		lblInviteCode.setText(user.inviteCode());
 		lblMeName.setText(user.username());
@@ -819,6 +924,14 @@ public class AddTask extends JPanel {
 		navDone.setCount(done);
 	}
 
+	/**
+	 * Pops up the profile menu under an anchor component: a greyed-out line
+	 * saying who is signed in, and a "Log out" entry that logs out through the
+	 * frame.
+	 *
+	 * @param frame  the application window, used to log out
+	 * @param anchor the component the menu opens below
+	 */
 	private void showProfileMenu(app.AppFrame frame, Component anchor) {
 		JPopupMenu menu = new JPopupMenu();
 		JMenuItem who = new JMenuItem(user == null ? "Not signed in" : "Signed in as " + user.username());
@@ -832,6 +945,8 @@ public class AddTask extends JPanel {
 
 	/**
 	 * Gives a drop-down the white, rounded look and room for the icon on its left.
+	 *
+	 * @param combo the drop-down to style
 	 */
 	private void styleCombo(JComboBox<String> combo) {
 		combo.setBackground(Color.WHITE);
@@ -853,6 +968,13 @@ public class AddTask extends JPanel {
 
 	/**
 	 * Loads an image from the classpath (src/images/...) and scales it smoothly.
+	 *
+	 * @param path the classpath location without a leading slash, for example
+	 *             {@code "images/dodo.png"}
+	 * @param w    the width to scale to, in pixels
+	 * @param h    the height to scale to, in pixels
+	 * @return the scaled icon, or {@code null} if the image cannot be found (a
+	 *         message is printed to standard error)
 	 */
 	private static ImageIcon scaled(String path, int w, int h) {
 		java.net.URL url = AddTask.class.getResource("/" + path);
@@ -868,10 +990,16 @@ public class AddTask extends JPanel {
 	// Helper components
 	// =====================================================================
 
-	/** A label painted as a filled circle (used for avatars). */
+	/**
+	 * A label painted as a filled circle (used for avatars). The circle takes
+	 * the label's background colour, and the text is drawn centred on top.
+	 */
 	static class CircleLabel extends JLabel {
 		private static final long serialVersionUID = 1L;
 
+		/**
+		 * @param text the text (usually an emoji) shown in the middle of the circle
+		 */
 		CircleLabel(String text) {
 			super(text, SwingConstants.CENTER);
 			setOpaque(false);
@@ -888,11 +1016,17 @@ public class AddTask extends JPanel {
 		}
 	}
 
-	/** Text field with grey placeholder text. */
+	/**
+	 * Text field with grey placeholder text. The hint is drawn only while the
+	 * field is empty; it is never part of the field's text.
+	 */
 	static class PlaceholderTextField extends JTextField {
 		private static final long serialVersionUID = 1L;
 		private final String hint;
 
+		/**
+		 * @param hint the placeholder shown while the field is empty
+		 */
 		PlaceholderTextField(String hint) {
 			this.hint = hint;
 		}
@@ -909,11 +1043,17 @@ public class AddTask extends JPanel {
 		}
 	}
 
-	/** Multi-line text area with grey placeholder text. */
+	/**
+	 * Multi-line text area with grey placeholder text. The hint is drawn only
+	 * while the area is empty; it is never part of the area's text.
+	 */
 	static class PlaceholderTextArea extends JTextArea {
 		private static final long serialVersionUID = 1L;
 		private final String hint;
 
+		/**
+		 * @param hint the placeholder shown while the area is empty
+		 */
 		PlaceholderTextArea(String hint) {
 			this.hint = hint;
 		}
@@ -929,15 +1069,27 @@ public class AddTask extends JPanel {
 		}
 	}
 
-	/** One entry in the sidebar menu. */
+	/** One entry in the sidebar menu: an icon, a text and a count on the right. */
 	static class NavItem extends JPanel {
 		private static final long serialVersionUID = 1L;
 		private JLabel lblCount;
 
+		/**
+		 * Changes the number shown on the right.
+		 *
+		 * @param n the count to display
+		 */
 		void setCount(int n) {
 			lblCount.setText(String.valueOf(n));
 		}
 
+		/**
+		 * @param icon     the symbol shown on the left
+		 * @param text     the menu entry's name
+		 * @param count    the initial count text
+		 * @param selected {@code true} to draw the entry highlighted, with
+		 *                 bold text, as the current page
+		 */
 		NavItem(String icon, String text, String count, boolean selected) {
 			setLayout(null);
 			setCursor(new Cursor(Cursor.HAND_CURSOR));

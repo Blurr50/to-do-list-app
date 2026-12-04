@@ -30,6 +30,20 @@ import javax.swing.border.LineBorder;
 /**
  * To-Dodo List - "Your team list is ready" screen (Swing / WindowBuilder).
  * Images are loaded from the classpath: src/images/dodo.png and src/images/team.png
+ * <p>
+ * This is the second step of creating a new team. It shows a freshly generated
+ * invite code that can be copied and shared, and asks the person creating the
+ * team to choose a username and password. Pressing the "Go to team to-do list"
+ * button (or Enter in the password field) creates the team with the code on
+ * screen together with its first account, signs that account in and opens the
+ * team's list.
+ * <p>
+ * Call {@link #setInviteCode(String)} to show a real code before displaying the
+ * page; until then a placeholder code is shown. The page asks the
+ * {@link app.AppFrame} it was created with to switch screens.
+ *
+ * @see app.AppFrame#openInviteReady()
+ * @see database.UserDAO#registerNewTeam(String, String, String)
  */
 public class InviteReady extends JPanel {
 
@@ -57,6 +71,16 @@ public class InviteReady extends JPanel {
 	private JPasswordField txtPassword;
 
 
+	/**
+	 * Builds the page. It starts with the placeholder code {@code "67DODO"} and
+	 * empty username and password fields.
+	 * <p>
+	 * Note that the constructor also sets the frame's title; the frame
+	 * replaces it with its own page title when it switches to this page.
+	 *
+	 * @param frame the application window, used to log in the new user and to
+	 *              go back to the join page
+	 */
 	public InviteReady(app.AppFrame frame) {
 		frame.setTitle("To-Dodo List - Invite ready");
 		contentPane = new JPanel();
@@ -300,7 +324,25 @@ public class InviteReady extends JPanel {
 		add(scrollPane, java.awt.BorderLayout.CENTER);
 	}
 
-	/** Creates the new team (with the code on screen) and its first account, then opens the team's list. */
+	/**
+	 * Creates the new team (with the code on screen) and its first account, then opens the team's list.
+	 * <p>
+	 * The username is trimmed (the password is used as typed) and both are
+	 * checked with {@link app.AppFrame#checkNewAccount(String, String)}; a
+	 * problem is shown in a message and nothing else happens. The outcomes of
+	 * {@link database.UserDAO#registerNewTeam} are then handled like this:
+	 * <ul>
+	 * <li>username already taken: a message is shown and the fields are kept so
+	 * the user can change the name,</li>
+	 * <li>invite code already taken (someone registered it in the meantime):
+	 * a fresh code replaces the one on screen and the user is asked to click
+	 * again,</li>
+	 * <li>success: the new account is logged in, the username and password
+	 * fields are cleared and the frame opens the team list.</li>
+	 * </ul>
+	 *
+	 * @param frame the application window used to log in the new user
+	 */
 	private void handleCreate(app.AppFrame frame) {
 		String username = txtUsername.getText().trim();
 		String password = String.valueOf(txtPassword.getPassword());
@@ -331,17 +373,39 @@ public class InviteReady extends JPanel {
 		frame.logIn(user);
 	}
 
-	/** Call this to show a real generated code (e.g. from the previous screen). */
+	/**
+	 * Call this to show a real generated code (e.g. from the previous screen).
+	 * <p>
+	 * The code is shown on the page, copied by the "Copy code" button and used
+	 * as the invite code of the team when the account is created.
+	 *
+	 * @param code the invite code to show, for example one produced by
+	 *             {@link database.UserDAO#generateInviteCode()}
+	 */
 	public void setInviteCode(String code) {
 		this.inviteCode = code;
 		lblInviteCode.setText(code);
 	}
 
+	/**
+	 * Puts text on the system clipboard.
+	 *
+	 * @param text the text to copy
+	 * @throws java.awt.HeadlessException if the system has no display or
+	 *                                    clipboard available
+	 */
 	private static void copyToClipboard(String text) {
 		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
 	}
 
-	/** Briefly shows a message on a button, then restores its original text. */
+	/**
+	 * Briefly shows a message on a button, then restores its original text.
+	 * The original text comes back after 1.2 seconds, on the event dispatch
+	 * thread.
+	 *
+	 * @param button  the button to change
+	 * @param message the temporary text, for example {@code "Copied!"}
+	 */
 	private static void flash(final JButton button, String message) {
 		final String original = button.getText();
 		button.setText(message);
@@ -354,7 +418,16 @@ public class InviteReady extends JPanel {
 		timer.start();
 	}
 
-	/** Loads an image from the classpath (src/images/...) and scales it smoothly. */
+	/**
+	 * Loads an image from the classpath (src/images/...) and scales it smoothly.
+	 *
+	 * @param path the classpath location without a leading slash, for example
+	 *             {@code "images/dodo.png"}
+	 * @param w    the width to scale to, in pixels
+	 * @param h    the height to scale to, in pixels
+	 * @return the scaled icon, or {@code null} if the image cannot be found (a
+	 *         message is printed to standard error)
+	 */
 	private static ImageIcon scaled(String path, int w, int h) {
 		java.net.URL url = InviteReady.class.getResource("/" + path);
 		if (url == null) {
@@ -365,4 +438,3 @@ public class InviteReady extends JPanel {
 		return new ImageIcon(raw.getImage().getScaledInstance(w, h, Image.SCALE_SMOOTH));
 	}
 }
-
