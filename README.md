@@ -45,23 +45,6 @@ To-Dodo List sits between these two options: a lightweight tool with a gentle le
 - **Great UI design:** every screen shares the same layout, colors, and friendly tone.
 - **Persistent storage:** accounts and tasks are saved in a SQLite database.
 
-## Screenshots
-
-### Sign in
-![Sign in screen](docs/login.png)
-
-### Join or create a team
-![Join a to-do list screen](docs/join-team.png)
-
-### Invite ready
-![Invite ready screen](docs/invite-ready.png)
-
-### Team to-do list (dashboard)
-![Team to-do list dashboard](docs/dashboard.png)
-
-### Add task
-![Add task screen](docs/add-task.png)
-
 ## Tech Stack
 
 | Area | Technology |
